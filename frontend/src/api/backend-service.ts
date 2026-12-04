@@ -1,6 +1,13 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  AnnouncementLookup,
+  EntryRow,
+  PageResult,
+  SourceGapResult,
+  WarningAuditResponse,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -38,10 +45,11 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  params: Record<string, unknown> = {},
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, params }),
   })
   return await response.json()
 }
@@ -67,4 +75,52 @@ export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
+}
+
+// ── 预警来源续办 / 回查专用接口 ────────────────────────────────────
+
+export async function fetchWarningAudit(ref: string): Promise<WarningAuditResponse> {
+  const response = await request(`/api/warning-audit/${encodeURIComponent(ref)}`)
+  if (!response.ok) throw new Error('预警来源核验数据读取失败')
+  return await response.json()
+}
+
+export async function fetchAnnouncement(code: string): Promise<AnnouncementLookup> {
+  const response = await request(`/api/announcements/${encodeURIComponent(code)}`)
+  if (!response.ok) throw new Error('旧公告回查失败')
+  return await response.json()
+}
+
+export async function fetchSourceGaps(): Promise<SourceGapResult> {
+  const response = await request('/api/source-gaps')
+  if (!response.ok) throw new Error('待补依据队列读取失败')
+  return await response.json()
+}
+
+export async function withdrawSegment(
+  inspectId: number,
+  segmentId: string,
+  reason: string,
+): Promise<ActionResult> {
+  const response = await request(`/api/site-inspect/${inspectId}/withdraw-segment`, {
+    method: 'POST',
+    body: JSON.stringify({ segment_id: segmentId, reason }),
+  })
+  return await response.json()
+}
+
+export async function restoreOrderRainfall(
+  orderId: number,
+  payload: Record<string, string>,
+): Promise<ActionResult & { order?: EntryRow; rainfall?: EntryRow }> {
+  const response = await request(`/api/rainfall-source-orders/${orderId}/restore-rainfall`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return await response.json()
+}
+
+type OverviewResult = {
+  cards: { label: string; value: number }[]
+  modules: { name: string; created: number; pending: number; abnormal: number }[]
 }

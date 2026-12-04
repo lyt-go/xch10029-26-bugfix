@@ -14,6 +14,8 @@ class Store:
     def __init__(self):
         self.path = Path(os.environ.get("WORKBENCH_DB", "runtime/workbench.sqlite3"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # 活动事务上下文：(数据库连接, {模块名: 记录快照列表})。
+        # 单模块编辑走 edit()，跨模块续办流程走 edit_modules()，二者共享同一套读取语义。
         self.active = ContextVar("workbench_transaction", default=None)
         with closing(self.connect()) as db, db:
             db.execute(
@@ -32,16 +34,30 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        """单模块写事务：进入时拿到该模块记录列表，退出时整体写回。"""
+        with self.edit_modules([module]) as bucket:
+            yield bucket[module]
+
+    @contextmanager
+    def edit_modules(self, modules):
+        """跨模块写事务：一次 BEGIN IMMEDIATE 内快照多个模块，退出时全部写回。
+
+        雨量来源续办需要同时改续办单、降雨记录和预警回传戳记，
+        单模块 edit() 只能持久化一个模块，故提供多模块版本。
+        """
+        names = list(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            bucket = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, bucket))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield bucket
+                for name, records in bucket.items():
+                    db.execute(
+                        "INSERT INTO modules (name, records) VALUES (?, ?) "
+                        "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                        (name, json.dumps(records, ensure_ascii=False)),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -58,8 +74,12 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, bucket = active
+            if module in bucket:
+                return bucket[module]
+            # 活动事务内读取尚未纳入本次写桶的模块：走同一连接，
+            # 可读到本事务之前已提交的数据（续办跨模块核验依赖这一点）。
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

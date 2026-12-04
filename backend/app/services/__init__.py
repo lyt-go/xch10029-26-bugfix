@@ -6,6 +6,7 @@ from app.services.hazard_point import HazardPointService
 from app.services.monitor_device import MonitorDeviceService
 from app.services.displacement_data import DisplacementDataService
 from app.services.rainfall_record import RainfallRecordService
+from app.services.rainfall_source_order import RainfallSourceOrderService
 from app.services.patrol_route import PatrolRouteService
 from app.services.site_inspect import SiteInspectService
 from app.services.emergency_plan import EmergencyPlanService
@@ -26,6 +27,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "monitor_device": MonitorDeviceService(),
     "displacement_data": DisplacementDataService(),
     "rainfall_record": RainfallRecordService(),
+    "rainfall_source_order": RainfallSourceOrderService(),
     "patrol_route": PatrolRouteService(),
     "site_inspect": SiteInspectService(),
     "emergency_plan": EmergencyPlanService(),

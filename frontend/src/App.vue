@@ -25,6 +25,7 @@ const navItems = [
   { label: "监测设备", path: "/monitor_device" },
   { label: "位移监测", path: "/displacement_data" },
   { label: "降雨记录", path: "/rainfall_record" },
+  { label: "雨量来源续办单", path: "/rainfall_source_order" },
   { label: "巡查路线", path: "/patrol_route" },
   { label: "现场检查", path: "/site_inspect" },
   { label: "应急方案", path: "/emergency_plan" },
